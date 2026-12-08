@@ -1,6 +1,8 @@
 # SIWES Pro Automation
 
-A server-side n8n workflow export for student industrial training attendance, identity checks, OTP verification, and reference-letter requests.
+A sanitized export of the server-side n8n workflow behind SIWES-PRO, a React Native and Expo application for managing student industrial placements and verified attendance. This 82-node snapshot defines five HTTPS webhook entrypoints for attendance check-ins, selfie-based identity verification, OTP delivery and verification, and reference-letter requests.
+
+The workflow is the automation boundary between the mobile client and Firebase Cloud Firestore. It validates student tokens, checks placement and attendance conditions, applies identity and rate-limit gates, and controls the trusted attendance-record write path. The student app and the separate SIWES admin console are not part of this repository. This is a sanitized workflow snapshot, not an active service deployment.
 
 ## What is included
 
@@ -9,11 +11,14 @@ A server-side n8n workflow export for student industrial training attendance, id
 - Static tests for the export structure and credential hygiene.
 - A verification checklist with expected outcomes and clear execution status.
 
-## Verification process
+## Workflow behavior
 
-The attendance webhook validates the caller token, checks placement eligibility and duplicate submissions, evaluates location and identity checks, then routes to a response or Firestore write. Separate endpoints handle OTP generation and verification, vision checks, and reference-letter requests.
+- **Attendance check-in:** Validates the student's Firebase ID token, checks for a same-day duplicate, retrieves placement details, and verifies site eligibility. The attendance write is gated by location and identity results.
+- **Identity verification:** Retrieves the student's reference photo for an AI-assisted selfie comparison. A successful vision check creates a short-lived pass that the attendance path fetches, validates, and consumes before writing the record.
+- **Email OTP:** Separate send and verify endpoints generate and store a code, apply rate and attempt limits, deliver it through Gmail, and mark a successfully verified code as used.
+- **Reference letters:** Validates the request, sanitizes submitted fields, applies request limits, records a notification, and returns a result through its own webhook path.
 
-The workflow integrates with Google OAuth token verification, Google Maps geocoding, OpenAI vision and classification, Gmail, and Firebase Cloud Firestore. Credential references are intentionally removed from the public export. Configure and review credentials, project settings, and node versions in your own n8n instance before importing or running it.
+The workflow integrates with Google OAuth token verification, Google Maps geocoding, OpenAI vision and classification, Gmail, and Firebase Cloud Firestore. Credential references are intentionally removed from the public export. Configure provider credentials through n8n's private credential store, then review project settings and node versions before importing or running the workflow.
 
 ```text
 ┌──────────────────────┐       HTTPS        ┌──────────────────────────┐
@@ -41,7 +46,7 @@ The workflow also uses Gmail for OTP and notification delivery. The services sho
 
 ## Sanitization
 
-The source export contained credential references, a Firebase project identifier, runtime metadata, and an active flag. The published copy removes credential objects and deployment metadata, replaces the project identifier with `YOUR_FIREBASE_PROJECT_ID`, clears execution data, and sets the workflow inactive. Node identifiers needed by n8n connections are retained.
+The source export contained credential references, a Firebase project identifier, runtime metadata, and an active flag. The published copy removes credential objects and deployment metadata, replaces the project identifier with `YOUR_FIREBASE_PROJECT_ID`, clears execution data, and sets the workflow inactive. Node identifiers needed by n8n connections are retained. No provider keys, OAuth tokens, passwords, or private-key material are included in these public repositories. Supply credentials privately in n8n rather than adding them to the export.
 
 The export is a sanitized workflow snapshot, not a guarantee that every node can run without configuration. Imported nodes require credentials and a compatibility review. Do not activate it until endpoints, data handling, rate limits, retention, and provider terms have been reviewed.
 

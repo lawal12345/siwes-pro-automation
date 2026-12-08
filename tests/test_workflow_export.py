@@ -53,6 +53,19 @@ class WorkflowExportTests(unittest.TestCase):
         for node in firestore_nodes:
             self.assertEqual(node["parameters"]["projectId"], "YOUR_FIREBASE_PROJECT_ID")
 
+    def test_export_has_no_common_provider_key_formats(self):
+        serialized = json.dumps(self.workflow)
+        patterns = (
+            r"AIza[0-9A-Za-z_-]{35}",
+            r"AKIA[0-9A-Z]{16}",
+            r"gh[pousr]_[A-Za-z0-9]{20,}",
+            r"sk-(?:proj-)?[A-Za-z0-9_-]{20,}",
+            r"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}",
+            r"-{5}BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-{5}",
+        )
+        for pattern in patterns:
+            self.assertNotRegex(serialized, pattern)
+
     def test_snapshot_contains_five_webhook_entrypoints(self):
         webhooks = [
             node for node in self.nodes
