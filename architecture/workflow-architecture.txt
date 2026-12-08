@@ -1,0 +1,30 @@
+SIWES PRO WORKFLOW ARCHITECTURE
+===============================
+
+                    HTTPS requests
+┌──────────────────────┐       ┌──────────────────────────┐
+│ SIWES Pro mobile app │ ────▶ │ n8n workflow, 82 nodes   │
+│ React Native / Expo  │       │ five webhook entrypoints │
+└──────────────────────┘       └────────────┬─────────────┘
+                                             │
+                                             ▼
+                               ┌────────────────────────────┐
+                               │ Server-side verification   │
+                               │ token and placement checks │
+                               │ duplicate and location     │
+                               │ vision, OTP, and routing   │
+                               └─────────────┬──────────────┘
+                                             │
+                ┌────────────────────────────┼──────────────────────────┐
+                │                            │                          │
+                ▼                            ▼                          ▼
+      ┌──────────────────┐      ┌───────────────────────┐   ┌──────────────────┐
+      │ Firebase         │      │ Google identity and   │   │ OpenAI vision    │
+      │ Cloud Firestore  │      │ Maps geocoding        │   │ and classification│
+      └──────────────────┘      └───────────────────────┘   └──────────────────┘
+
+Gmail is also used for OTP and notification delivery on separate workflow paths.
+The services shown are integrations, not a sequential chain.
+
+This is a text summary of the sanitized workflow export, not a live service
+deployment diagram or an n8n editor screenshot.

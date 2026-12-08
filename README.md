@@ -5,7 +5,7 @@ A server-side n8n workflow export for student industrial training attendance, id
 ## What is included
 
 - An 82-node sanitized n8n workflow export with five webhook entrypoints.
-- A generated architecture diagram based on the exported node graph.
+- A text architecture diagram based on the exported node graph.
 - Static tests for the export structure and credential hygiene.
 - A verification checklist with expected outcomes and clear execution status.
 
@@ -15,11 +15,29 @@ The attendance webhook validates the caller token, checks placement eligibility 
 
 The workflow integrates with Google OAuth token verification, Google Maps geocoding, OpenAI vision and classification, Gmail, and Firebase Cloud Firestore. Credential references are intentionally removed from the public export. Configure and review credentials, project settings, and node versions in your own n8n instance before importing or running it.
 
-![Generated architecture diagram of the SIWES Pro workflow](architecture/workflow-diagram.png)
+```text
+┌──────────────────────┐       HTTPS        ┌──────────────────────────┐
+│ SIWES Pro mobile app │ ─────────────────▶ │ n8n workflow, 82 nodes   │
+│ React Native / Expo  │                    │ five webhook entrypoints │
+└──────────────────────┘                    └────────────┬─────────────┘
+                                                         │
+                                                         ▼
+                                      ┌────────────────────────────────┐
+                                      │ Server-side verification       │
+                                      │ token, placement, duplicates,  │
+                                      │ geofence, vision, OTP limits   │
+                                      └───────────────┬────────────────┘
+                                                      │
+                        ┌─────────────────────────────┼──────────────────────────┐
+                        │                             │                          │
+                        ▼                             ▼                          ▼
+              ┌──────────────────┐       ┌──────────────────────┐    ┌──────────────────┐
+              │ Firebase         │       │ Google identity and  │    │ OpenAI vision    │
+              │ Cloud Firestore  │       │ Maps geocoding       │    │ and classification│
+              └──────────────────┘       └──────────────────────┘    └──────────────────┘
+```
 
-This diagram is generated from the workflow structure. It is not a screenshot of a running n8n instance.
-
-To regenerate it, install the diagram dependency with `python -m pip install -r architecture/requirements.txt`, then run `python architecture/render_diagram.py`.
+The workflow also uses Gmail for OTP and notification delivery. The services shown are integrations used by separate workflow paths, not a sequential chain. The same diagram is available as [`architecture/workflow-architecture.txt`](architecture/workflow-architecture.txt). It describes the integration boundaries represented by the workflow export. It is not a screenshot or a claim that the external services are currently deployed.
 
 ## Sanitization
 
@@ -41,7 +59,15 @@ Expected integration cases are listed in [`tests/test-cases.json`](tests/test-ca
 
 ## Screenshots
 
-No n8n editor or product dashboard screenshots were supplied for this project. The architecture image is a generated workflow summary, not a product screenshot. Add verified captures under `screenshots/` when they are available.
+No n8n editor or SIWES Pro dashboard screenshots were included with the supplied files, so this repository does not present mock images as product evidence. The architecture is shown above as text and is not a screenshot.
+
+When real captures are available, add:
+
+- An n8n editor view with the complete workflow canvas visible. Hide credential panels, project identifiers, webhook URLs, and execution payloads.
+- A dashboard view populated only with synthetic student and attendance data.
+- Separate test run captures for a denied request and an accepted request, with personal identifiers removed.
+
+The current integration scenarios remain `not_run`. Static export tests do not count as live workflow screenshots or service integration results.
 
 ## Data and security notes
 
@@ -55,8 +81,7 @@ No n8n editor or product dashboard screenshots were supplied for this project. T
 ```text
 siwes-pro-automation/
   architecture/
-    render_diagram.py
-    workflow-diagram.png
+    workflow-architecture.txt
   screenshots/
     README.md
   tests/

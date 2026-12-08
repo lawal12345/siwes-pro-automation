@@ -60,6 +60,14 @@ class WorkflowExportTests(unittest.TestCase):
         ]
         self.assertEqual(len(webhooks), 5)
 
+    def test_architecture_is_text_only_and_included_in_readme(self):
+        architecture = ROOT / "architecture" / "workflow-architecture.txt"
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertTrue(architecture.is_file())
+        self.assertFalse((ROOT / "architecture" / "workflow-diagram.png").exists())
+        self.assertIn("workflow-architecture.txt", readme)
+        self.assertIn("\u250c", architecture.read_text(encoding="utf-8"))
+
     def test_export_contains_no_em_dash_or_double_hyphen(self):
         text = WORKFLOW_PATH.read_text(encoding="utf-8")
         self.assertNotIn("\u2014", text)
