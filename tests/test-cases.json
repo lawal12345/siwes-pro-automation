@@ -1,0 +1,48 @@
+{
+  "suite": "SIWES Pro verification checklist",
+  "executionNote": "These are expected integration scenarios. They require a configured n8n instance and are not represented as executed.",
+  "cases": [
+    {
+      "id": "SP-001",
+      "area": "attendance authentication",
+      "scenario": "Missing or invalid identity token",
+      "expected": "Reject before reading student placement data",
+      "status": "not_run"
+    },
+    {
+      "id": "SP-002",
+      "area": "attendance eligibility",
+      "scenario": "Student has no approved placement",
+      "expected": "Return the no-placement response and do not write attendance",
+      "status": "not_run"
+    },
+    {
+      "id": "SP-003",
+      "area": "duplicate prevention",
+      "scenario": "Student submits a second check-in for the same day",
+      "expected": "Return the duplicate response and do not create another attendance record",
+      "status": "not_run"
+    },
+    {
+      "id": "SP-004",
+      "area": "location verification",
+      "scenario": "Location is outside the configured acceptance zones",
+      "expected": "Reject the check-in and return a distance response",
+      "status": "not_run"
+    },
+    {
+      "id": "SP-005",
+      "area": "OTP rate limiting",
+      "scenario": "Repeated OTP requests exceed the configured limit",
+      "expected": "Block delivery until the rate limit window expires",
+      "status": "not_run"
+    },
+    {
+      "id": "SP-006",
+      "area": "vision verification",
+      "scenario": "Vision provider returns an invalid or inconclusive result",
+      "expected": "Return a failed verification response and do not grant an attendance pass",
+      "status": "not_run"
+    }
+  ]
+}

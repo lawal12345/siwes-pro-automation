@@ -1,0 +1,2670 @@
+{
+  "name": "SIWES Pro Verification Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "e625c18b-5bd6-40cb-be6d-0a26f5f52960",
+              "leftValue": "={{ $(\"Webhook /attendance-check\").item.json.body.isMocked }}",
+              "rightValue": "={{true}}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1888,
+        992
+      ],
+      "id": "a08baa16-5ed0-426c-b800-a9ae7cdc6fc2",
+      "name": "Check Fraud"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"status\": \"rejected\", \"message\": \"Mock or spoofed location detected. Attendance cannot be marked.\" }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2112,
+        896
+      ],
+      "id": "2b990dec-3ec7-401d-835b-880dbd5f9a1a",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "url": "https://maps.googleapis.com/maps/api/geocode/json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latlng",
+              "value": "={{ $json.body.checkInLat }},{{ $json.body.checkInLng }}"
+            },
+            {
+              "name": "key",
+              "value": "={{ $env.GOOGLE_MAPS_API_KEY }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        3232,
+        1024
+      ],
+      "id": "80ce4fb6-e21a-41c8-bb38-b0ed3c688dd1",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "",
+          "cachedResultUrl": ""
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system"
+            },
+            {
+              "content": "=You are a SIWES Security Officer. Your ONLY job is to output a raw JSON object.\nNO CONVERSATION. NO MARKDOWN (no ```json).\n\nINPUT DATA:\nRegistered Company: {{ $(\"Fetch Student Placement\").item.json.fields.companyName.stringValue.replace(/[\\n\\r`]/g, \" \").substring(0, 100) }}\nStudent GPS Coordinates: {{ $(\"Webhook /attendance-check\").item.json.body.checkInLat }}, {{ $(\"Webhook /attendance-check\").item.json.body.checkInLng }}\nGPS Detected Address: {{ $(\"HTTP Request\").item.json.results[0]?.formatted_address.replace(/[\\n\\r`]/g, \" \").substring(0, 200) || \"Unknown location\" }}\nDistance from registered location: {{ $(\"Haversine Zone Check\").item.json.distance }} meters (student is in the 300-600m borderline review zone)\n\nThe student is confirmed within 600m of their registered company. This is a borderline case requiring your judgment.\n- 300-400m: Always approve. Large compounds, open construction sites, and gated estates use this range.\n  Return: {\"valid\": true, \"reason\": \"Location confirmed - within extended site range.\"}\n- 400-600m: Use judgment. If address suggests industrial area, campus, estate, or construction site → approve.\n  Otherwise: {\"valid\": false, \"reason\": \"Location Mismatch: You appear to be {{ $(\"Haversine Zone Check\").item.json.distance }}m from your registered workplace.\"}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        3456,
+        1024
+      ],
+      "id": "05a561e4-2b51-4b19-a781-9df8c73a1737",
+      "name": "Message a model"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"success\",\n  \"message\": \"Attendance Verified Successfully!\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4704,
+        1088
+      ],
+      "id": "bea71f51-9df6-4dd4-b2e6-a4df90e17166",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"failed\",\n  \"message\": \"Location Rejected: {{ $(\"Parse AI\").item.json.result.reason?.replace(/\"/g, \"'\") }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4256,
+        1280
+      ],
+      "id": "904cf9c3-28e1-46f0-8d9a-53dfb80c2295",
+      "name": "Respond to Webhook2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "fecb1f09-5f25-4eaa-9516-fb49a11988db",
+              "leftValue": "={{ $json.result.valid }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4032,
+        1024
+      ],
+      "id": "e72303f5-bacf-41cf-bf98-a6bb9afcbeab",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Validate Reference Token\").item.json.body.email }}",
+        "subject": "=Official SIWES Reference Letter - {{ $(\"Sanitize Reference Letter Data\").item.json.studentName }}",
+        "message": "=<!DOCTYPE html>\n<html>\n<head>\n<style>\n  body { font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f8fafc; padding: 20px; }\n  .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }\n  .header { background-color: #0a2540; padding: 30px 20px; text-align: center; }\n  .header h1 { color: #ffffff; margin: 0; font-size: 24px; }\n  .header p { color: #94a3b8; margin: 5px 0 0 0; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; }\n  .content { padding: 40px 30px; }\n  .info-box { background-color: #f1f5f9; border-left: 4px solid #2563eb; padding: 15px; margin: 20px 0; border-radius: 0 8px 8px 0; }\n</style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <h1>Nile University of Nigeria</h1>\n      <p>Directorate of SIWES</p>\n    </div>\n    <div class=\"content\">\n      <p>Dear <strong>{{ $(\"Sanitize Reference Letter Data\").item.json.studentName }}</strong>,</p>\n      <p>This email serves as an official university introduction and reference for your Student Industrial Work Experience Scheme (SIWES) placement application.</p>\n      \n      <div class=\"info-box\">\n        <p style=\"margin:0 0 10px 0;\"><strong style=\"color:#0a2540;\">TO THE HR / MANAGEMENT:</strong></p>\n        <p style=\"margin:0;\"><strong>{{ $(\"Sanitize Reference Letter Data\").item.json.companyName }}</strong><br>\n        {{ $(\"Sanitize Reference Letter Data\").item.json.companyAddress }}</p>\n      </div>\n\n      <p>This is to confirm that the student detailed below is a bonafide student of Nile University of Nigeria, and is required to undertake a mandatory industrial attachment as part of their degree requirements.</p>\n      \n      <table style=\"width: 100%; border-collapse: collapse; margin-top: 20px;\">\n        <tr>\n          <td style=\"padding: 8px 0; border-bottom: 1px solid #e2e8f0;\"><strong>Registration Number:</strong></td>\n          <td style=\"padding: 8px 0; border-bottom: 1px solid #e2e8f0;\">{{ $(\"Sanitize Reference Letter Data\").item.json.matricNo }}</td>\n        </tr>\n        <tr>\n          <td style=\"padding: 8px 0; border-bottom: 1px solid #e2e8f0;\"><strong>Department:</strong></td>\n          <td style=\"padding: 8px 0; border-bottom: 1px solid #e2e8f0;\">{{ $(\"Sanitize Reference Letter Data\").item.json.department }}</td>\n        </tr>\n      </table>\n\n      <p style=\"margin-top: 30px;\">We kindly request that you accept this student for their SIWES placement. Should you require further verification, please contact the SIWES Directorate.</p>\n      \n      <p>Best Regards,<br>\n      <strong>SIWES Coordinator</strong><br>\n      Nile University of Nigeria</p>\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        1600
+      ],
+      "id": "29e4096a-2a1f-4816-bf19-19e5b5a32937",
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "attendance-check",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "40c4ab8f-d702-4752-bb2e-f263d6696e05",
+      "name": "Webhook /attendance-check",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "create",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "attendance_records",
+        "columns": "={\n  \"studentName\": \"{{ $json.studentName }}\",\n  \"matricNo\": \"{{ $json.matricNo }}\",\n  \"department\": \"{{ $json.department }}\",\n  \"photoUrl\": \"{{ $json.photoUrl }}\",\n  \"notes\": \"{{ $json.notes }}\",\n  \"timestamp\": \"{{ $json.timestamp }}\",\n  \"companyName\": \"{{ $json.companyName }}\",\n  \"checkInLat\": \"{{ $json.checkInLat }}\",\n  \"checkInLng\": \"{{ $json.checkInLng }}\",\n  \"distance\": \"{{ $json.distance }}\",\n  \"address_detected\": \"{{ $json.address_detected }}\",\n  \"status\": \"{{ $json.status }}\",\n  \"isMocked\": {{ $json.isMocked }},\n  \"isSiteVisit\": {{ $json.isSiteVisit }}\n}"
+      },
+      "id": "10026f4d-8150-4e7c-917f-0b68938501cb",
+      "name": "Save Full Attendance Record",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        4480,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-reference-letter",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "dc37f2bf-9c7e-4811-b1ed-4e89cd7793f3",
+      "name": "Webhook /send-reference-letter",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        1920
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-otp",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "6a2e170e-bb1b-4740-a306-50e669c278d4",
+      "name": "Webhook /send-otp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1",
+              "name": "generatedOtp",
+              "value": "={{ Math.floor(100000 + Math.random() * 900000).toString() }}",
+              "type": "string"
+            },
+            {
+              "id": "2",
+              "name": "expiresAt",
+              "value": "={{ new Date(Date.now() + 10 * 60 * 1000).toISOString() }}",
+              "type": "string"
+            },
+            {
+              "id": "3",
+              "name": "studentEmail",
+              "value": "={{ $json.body.studentEmail }}",
+              "type": "string"
+            },
+            {
+              "id": "4",
+              "name": "studentName",
+              "value": "={{ $json.body.studentName }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "85ba35a2-c7aa-49c7-a859-f443ca2457c7",
+      "name": "Generate OTP",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        544,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "create",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "otp_verifications",
+        "columns": "={ \"email\": \"{{ $json.studentEmail }}\", \"code\": \"{{ $json.generatedOtp }}\", \"expiresAt\": \"{{ $json.expiresAt }}\", \"used\": false }"
+      },
+      "id": "65cab869-0bb3-4e5c-9e9d-a9393baf0b51",
+      "name": "Save OTP to Firestore",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        768,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Sanitize OTP Email Data\").item.json.studentEmail }}",
+        "subject": "=Your Nile SIWES Verification Code: {{ $(\"Sanitize OTP Email Data\").item.json.generatedOtp }}",
+        "message": "=<!DOCTYPE html>\n<html>\n<head>\n<style>\n  body { font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f8fafc; padding: 20px; }\n  .container { max-width: 500px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); padding: 40px 30px; text-align: center; }\n  .code-box { background-color: #eff6ff; padding: 20px; border-radius: 12px; margin: 30px 0; border: 2px dashed #3b82f6; }\n  .code { font-size: 42px; font-weight: bold; letter-spacing: 8px; color: #0a2540; margin: 0; }\n</style>\n</head>\n<body>\n  <div class=\"container\">\n    <h2 style=\"color: #0a2540; margin-top: 0;\">Verify Your Email</h2>\n    <p>Hello <strong>{{ $(\"Sanitize OTP Email Data\").item.json.studentName }}</strong>,</p>\n    <p>Please use the verification code below to complete your Nile University SIWES registration.</p>\n    \n    <div class=\"code-box\">\n      <p class=\"code\">{{ $(\"Sanitize OTP Email Data\").item.json.generatedOtp }}</p>\n    </div>\n    \n    <p style=\"color: #64748b; font-size: 13px;\">If you do not see this email in your inbox, please ensure you check your Junk or Spam folder. This code is valid for 10 minutes.</p>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "id": "c724cb05-6794-4f8d-82c3-aeeecf9722b0",
+      "name": "Send OTP Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1216,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "vision-check",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "692df691-08ba-4e9c-91e1-92086abc364b",
+      "name": "Webhook /vision-check",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "verify-otp",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4219ebbc-ac3e-4f68-89c8-5751e74bc2b7",
+      "name": "Webhook /verify-otp",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        2336
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"otp_verifications\" }],\n    \"where\": {\n      \"compositeFilter\": {\n        \"op\": \"AND\",\n        \"filters\": [\n          {\n            \"fieldFilter\": {\n              \"field\": { \"fieldPath\": \"email\" },\n              \"op\": \"EQUAL\",\n              \"value\": { \"stringValue\": \"{{ $json.body.studentEmail }}\" }\n            }\n          },\n          {\n            \"fieldFilter\": {\n              \"field\": { \"fieldPath\": \"used\" },\n              \"op\": \"EQUAL\",\n              \"value\": { \"booleanValue\": false }\n            }\n          }\n        ]\n      }\n    },\n    \"orderBy\": [{ \"field\": { \"fieldPath\": \"expiresAt\" }, \"direction\": \"DESCENDING\" }],\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "166a220a-b792-4a9d-abf0-ee0622d08053",
+      "name": "Query OTP from Firestore",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        2336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.code }}",
+              "rightValue": "={{ $(\"Webhook /verify-otp\").item.json.body.enteredOtp }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "2",
+              "leftValue": "={{ new Date($json.expiresAt).getTime() }}",
+              "rightValue": "={{ Date.now() }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            },
+            {
+              "id": "3",
+              "leftValue": "={{ $json.used }}",
+              "rightValue": "false",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "4",
+              "leftValue": "={{ $json.attempts ?? 0 }}",
+              "rightValue": "5",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e12fac57-c3f5-4396-a1d2-d798338bcd11",
+      "name": "Validate OTP",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        320,
+        2336
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "upsert",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "otp_verifications",
+        "updateKey": "_name",
+        "columns": "={ \"used\": true }"
+      },
+      "id": "597073be-4af9-4309-bc2a-c5a67ae2ca0f",
+      "name": "Mark OTP as Used",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        544,
+        2240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"valid\": true }",
+        "options": {}
+      },
+      "id": "ff431779-242e-47c1-9f46-f2cc3000938e",
+      "name": "Respond OTP Valid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        768,
+        2240
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"valid\": false,\n  \"reason\": \"{{ $json.shouldBurn ? 'Code locked after 5 failed attempts.' : 'Invalid or expired code.' }}\"\n}",
+        "options": {}
+      },
+      "id": "f7e9c51f-c952-4bcb-b28b-c3dee985537b",
+      "name": "Respond OTP Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        992,
+        2432
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.visionResult.valid }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "4f067d4c-fdf6-478a-b58e-648d8a845c85",
+      "name": "Check Vision Valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1216,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"valid\": true,\n  \"status\": \"success\"\n}",
+        "options": {}
+      },
+      "id": "53a0b5e1-6047-4140-a540-63cc0e1a3d5f",
+      "name": "Respond Vision Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1664,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"valid\": false,\n  \"reason\": \"{{ ($json.visionResult.reason || 'No clear human face detected').replace(/\"/g, \"'\") }}\"\n}",
+        "options": {}
+      },
+      "id": "0d9794d0-e4da-4ff6-a239-92bcded74375",
+      "name": "Respond Vision Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1440,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://oauth2.googleapis.com/tokeninfo?id_token={{ $json.headers.authorization.replace(\"Bearer \", \"\") }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "9965df6c-b65a-45a8-919f-5ce034184e9e",
+      "name": "Validate Attendance Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -128,
+        1024
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"Unauthorized\", \"message\": \"Invalid or missing Nile University token\" }",
+        "options": {}
+      },
+      "id": "9d9f1e1a-1c43-4bd2-aaeb-165ca606e7dd",
+      "name": "Respond Attendance Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        320,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": "200",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "2",
+              "leftValue": "={{ $json.body.email }}",
+              "rightValue": "@nileuniversity.edu.ng",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              }
+            },
+            {
+              "id": "3",
+              "leftValue": "={{ $json.body.aud }}",
+              "rightValue": "YOUR_FIREBASE_PROJECT_ID",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "4",
+              "leftValue": "={{ $json.body.email.split(\"@\")[0].toLowerCase() }}",
+              "rightValue": "={{ $(\"Webhook /attendance-check\").item.json.body.matricNo.toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9fae4fe7-712c-4d48-afda-73b723bca7eb",
+      "name": "Check Attendance Auth",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        96,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://oauth2.googleapis.com/tokeninfo?id_token={{ $json.headers.authorization.replace(\"Bearer \", \"\") }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "8e1e54e0-bd1a-480d-8fa1-574f10a2a710",
+      "name": "Validate Reference Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -128,
+        1920
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"Unauthorized\", \"message\": \"Invalid or missing Nile University token\" }",
+        "options": {}
+      },
+      "id": "75dc8773-4cbe-437d-b631-01b346c55fe4",
+      "name": "Respond Reference Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        320,
+        2016
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": "200",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "2",
+              "leftValue": "={{ $json.body.email }}",
+              "rightValue": "@nileuniversity.edu.ng",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              }
+            },
+            {
+              "id": "3",
+              "leftValue": "={{ $json.body.aud }}",
+              "rightValue": "YOUR_FIREBASE_PROJECT_ID",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "4",
+              "leftValue": "={{ $json.body.email.split(\"@\")[0].toLowerCase() }}",
+              "rightValue": "={{ $(\"Webhook /send-reference-letter\").item.json.body.matricNo.toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f40fbc54-a3c5-4696-bc1b-8df71e86fdd6",
+      "name": "Check Reference Auth",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        96,
+        1840
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"success\": true, \"message\": \"Reference letter sent successfully\" }",
+        "options": {}
+      },
+      "id": "c8ff7619-ef51-4c1a-b74d-d74547c5feab",
+      "name": "Respond Reference Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1888,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const body = $('Webhook /attendance-check').item.json.body;\nconst placementFields = $('Fetch Student Placement').item.json.fields || {};\n\nconst lat1 = parseFloat(body.checkInLat);\nconst lon1 = parseFloat(body.checkInLng);\n\nconst lat2 = parseFloat(\n  placementFields.latitude?.doubleValue ||\n  placementFields.latitude?.integerValue ||\n  placementFields.latitude?.stringValue ||\n  0\n);\nconst lon2 = parseFloat(\n  placementFields.longitude?.doubleValue ||\n  placementFields.longitude?.integerValue ||\n  placementFields.longitude?.stringValue ||\n  0\n);\n\nif (isNaN(lat1) || isNaN(lon1) || isNaN(lat2) || isNaN(lon2) || (lat2 === 0 && lon2 === 0)) {\n  return [{ json: { ...$('Webhook /attendance-check').item.json, distance: -1, zone: 'auto_reject', reason: 'Invalid or missing placement coordinates' } }];\n}\n\nconst R = 6371e3;\nconst toRad = v => v * Math.PI / 180;\nconst dLat = toRad(lat2 - lat1);\nconst dLon = toRad(lon2 - lon1);\nconst a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;\nconst distance = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));\n\nlet zone;\nif (distance <= 300) zone = 'auto_approve';\nelse if (distance <= 600) zone = 'needs_ai';\nelse zone = 'auto_reject';\n\nreturn [{ json: { ...$('Webhook /attendance-check').item.json, distance, zone } }];"
+      },
+      "id": "79591a39-11e2-48be-8dfc-d3ff16abca42",
+      "name": "Haversine Zone Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2784,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.zone }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "auto_approve",
+                    "id": "c86daa55-9bed-4130-b644-a8e71c6c06c2"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.zone }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "needs_ai",
+                    "id": "5d7c10b9-2171-4a6e-a3ae-0fe8c3dccda9"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.zone }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "auto_reject",
+                    "id": "12463115-1af0-4afe-a8a0-6ef08bdcdf7a"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fe847435-c8f7-44fb-8e87-15576e367d3a",
+      "name": "Zone Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        3008,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"failed\",\n  \"message\": \"Location Rejected: You are {{ $json.distance }}m from your registered company. Maximum allowed is 600m.\"\n}",
+        "options": {}
+      },
+      "id": "02f75d58-1dcf-43b6-8330-2d8764a7e323",
+      "name": "Respond Distance Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        3232,
+        1376
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst email = $('Webhook /send-otp').item.json.body.studentEmail ?? '';\n\nif (!email || !email.toLowerCase().endsWith('@nileuniversity.edu.ng')) {\n  return [{ json: { blocked: true, reason: 'Only @nileuniversity.edu.ng email addresses are accepted.' } }];\n}\nif (items.length >= 3) {\n  return [{ json: { blocked: true, reason: 'Too many requests. Please wait before requesting another code.' } }];\n}\nreturn [{ json: { ...$('Webhook /send-otp').item.json, blocked: false } }];"
+      },
+      "id": "2396ea1e-9196-49b7-a4ae-48f4c4c2a93a",
+      "name": "Rate Limit OTP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.blocked }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "c7cef2a3-92b7-42a1-a015-f8a0c9e4f806",
+      "name": "Check OTP Rate Limit",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        320,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": false, \"message\": \"{{ $json.reason }}\" }",
+        "options": {}
+      },
+      "id": "5e4a4f5a-23d9-4811-9b83-d95bcbb60a99",
+      "name": "Respond OTP Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        544,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let visionResult;\ntry {\n  const raw = $input.item.json.choices?.[0]?.message?.content ?? '{}';\n  visionResult = JSON.parse(raw.replace(/```json/g, '').replace(/```/g, '').trim());\n} catch (e) {\n  visionResult = { valid: false, reason: 'Vision service returned an unreadable response.' };\n}\nreturn [{ json: { ...($input.item.json), visionResult } }];"
+      },
+      "id": "83b09e6d-c2f5-456d-b29a-4057f654dcb3",
+      "name": "Parse Vision Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const safe = s => (s ?? '').toString().replace(/[\"\\\\\\n\\r\\t]/g, ' ').trim();\n\nconst webhook = $('Webhook /attendance-check').item.json.body;\n\nlet isSiteVisit = false;\nlet haversineData = { distance: -1 };\nlet address = 'Site Visit - geofence bypassed for eligible department.';\nlet studentName = '';\nlet department = '';\nlet companyName = '';\nlet companyLat = 0;\nlet companyLng = 0;\n\ntry {\n  haversineData = $('Haversine Zone Check').item.json;\n  isSiteVisit = false;\n  const placementDoc = $('Fetch Student Placement').item.json;\n  companyName = safe(placementDoc.fields?.companyName?.stringValue || '');\n  companyLat = parseFloat(placementDoc.fields?.latitude?.doubleValue || placementDoc.fields?.latitude?.integerValue || placementDoc.fields?.latitude?.stringValue || 0);\n  companyLng = parseFloat(placementDoc.fields?.longitude?.doubleValue || placementDoc.fields?.longitude?.integerValue || placementDoc.fields?.longitude?.stringValue || 0);\n  const profileDoc = $('Fetch Student Profile').item.json;\n  studentName = safe(profileDoc.fields?.studentName?.stringValue || '');\n  department = safe(profileDoc.fields?.department?.stringValue || '');\n  address = `Within 300m of ${companyName} - auto-verified.`;\n  try {\n    const result = $('HTTP Request').item.json?.results?.[0];\n    if (result?.formatted_address) address = result.formatted_address;\n  } catch (e) {}\n} catch (e) {\n  isSiteVisit = true;\n  try {\n    const siteVisitDept = $('Validate Site Visit Dept').item.json;\n    department = safe(siteVisitDept.department || '');\n    studentName = safe(siteVisitDept.studentName || '');\n  } catch (e2) {}\n}\n\nreturn [{ json: {\n  studentName: studentName,\n  matricNo: safe(webhook.matricNo),\n  department: department,\n  photoUrl: safe(webhook.photoUrl),\n  notes: safe(webhook.notes),\n  timestamp: safe(webhook.timestamp),\n  companyName: companyName,\n  checkInLat: webhook.checkInLat,\n  checkInLng: webhook.checkInLng,\n  distance: isSiteVisit ? -1 : haversineData.distance,\n  address_detected: safe(address),\n  status: 'Present',\n  isMocked: false,\n  isSiteVisit: isSiteVisit\n}}];"
+      },
+      "id": "69a63222-b4f2-4936-bb73-7f6b5b1235a8",
+      "name": "Prepare Save Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4256,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let result;\ntry {\n  const raw = $input.item.json.output?.[0]?.content?.[0]?.text ?? '{}';\n  result = JSON.parse(raw.replace(/```json/g, '').replace(/```/g, '').trim());\n} catch (e) {\n  result = { valid: false, reason: 'AI service returned an unreadable response.' };\n}\nreturn [{ json: { ...($input.item.json), result } }];"
+      },
+      "id": "a1bda00f-0e1d-4775-8c78-a7911b170d11",
+      "name": "Parse AI",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        1024
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"otp_verifications\" }],\n    \"where\": {\n      \"compositeFilter\": {\n        \"op\": \"AND\",\n        \"filters\": [\n          {\n            \"fieldFilter\": {\n              \"field\": { \"fieldPath\": \"email\" },\n              \"op\": \"EQUAL\",\n              \"value\": { \"stringValue\": \"{{ $json.body.studentEmail }}\" }\n            }\n          },\n          {\n            \"fieldFilter\": {\n              \"field\": { \"fieldPath\": \"expiresAt\" },\n              \"op\": \"GREATER_THAN\",\n              \"value\": { \"stringValue\": \"{{ new Date(Date.now() - 600000).toISOString() }}\" }\n            }\n          }\n        ]\n      }\n    },\n    \"limit\": 3\n  }\n}"
+      },
+      "id": "8edfee73-c787-4dbf-b6bf-0251c0d326fa",
+      "name": "Check Recent OTPs",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"success\": true, \"message\": \"Verification code sent. Check your email.\" }",
+        "options": {}
+      },
+      "id": "dcb3ae05-0198-4809-ba95-ee7d628e2e86",
+      "name": "Respond OTP Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1440,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nif (items.length === 0) {\n  return [{ json: { code: null, expiresAt: '2000-01-01T00:00:00.000Z', used: true } }];\n}\nreturn [{ json: items[0].json }];"
+      },
+      "id": "5ebe360d-3852-480c-a362-d059dea86322",
+      "name": "Handle Empty OTP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        96,
+        2336
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"placements\" }],\n    \"where\": {\n      \"compositeFilter\": {\n        \"op\": \"AND\",\n        \"filters\": [\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"matricNo\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"{{ $(\"Webhook /attendance-check\").item.json.body.matricNo }}\" } } },\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"status\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"Approved\" } } }\n        ]\n      }\n    },\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "aa738adb-16aa-48ea-97da-234c2a232fb3",
+      "name": "Fetch Student Placement",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        2336,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "b58c4d00-c367-4657-8914-f9fbac3e69b8",
+      "name": "Check Placement Exists",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2560,
+        1200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"status\": \"failed\", \"message\": \"No approved placement found. Please complete placement registration first.\" }",
+        "options": {}
+      },
+      "id": "2490956f-8ad8-4457-803d-1d3a31681ef3",
+      "name": "Respond No Placement",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2784,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"attendance_records\" }],\n    \"where\": {\n      \"compositeFilter\": {\n        \"op\": \"AND\",\n        \"filters\": [\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"matricNo\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"{{ $('Webhook /attendance-check').item.json.body.matricNo }}\" } } },\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"status\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"Present\" } } },\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"timestamp\" }, \"op\": \"GREATER_THAN_OR_EQUAL\", \"value\": { \"stringValue\": \"{{ new Date(Date.UTC(new Date(Date.now() + 3600000).getUTCFullYear(), new Date(Date.now() + 3600000).getUTCMonth(), new Date(Date.now() + 3600000).getUTCDate()) - 3600000).toISOString() }}\" } } }\n        ]\n      }\n    },\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "a5326810-8847-4970-919c-e1cfc251db65",
+      "name": "Duplicate Today Check",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "isNotEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9974c0a5-b4e5-42e7-b7f2-3b71155ee646",
+      "name": "Check Already Checked In",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1664,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"status\": \"failed\", \"message\": \"You have already checked in today.\" }",
+        "options": {}
+      },
+      "id": "36281b5b-48d2-4088-be40-4d62347234f7",
+      "name": "Respond Already Checked In",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1888,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"attendance_records\" }],\n    \"where\": {\n      \"compositeFilter\": {\n        \"op\": \"AND\",\n        \"filters\": [\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"matricNo\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"{{ $(\"Check Vision Auth\").item.json.body.email.split(\"@\")[0] }}\" } } },\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"status\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"Present\" } } }\n        ]\n      }\n    },\n    \"orderBy\": [{ \"field\": { \"fieldPath\": \"timestamp\" }, \"direction\": \"DESCENDING\" }],\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "ae2b3e9a-4aa2-47fb-b06a-58f1b897cd4e",
+      "name": "Fetch Reference Photo",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Webhook /vision-check').item.json.body;\nconst items = $input.all();\nconst refDoc = items.length > 0 ? items[0].json : null;\nconst hasRef = refDoc && refDoc.fields && refDoc.fields.photoUrl && refDoc.fields.photoUrl.stringValue;\nconst refPhotoUrl = hasRef ? refDoc.fields.photoUrl.stringValue : null;\nconst matricNo = $('Check Vision Auth').item.json.body.email.split(\"@\")[0];\n\nreturn [{ json: {\n  imageBase64: body.imageBase64,\n  matricNo: matricNo,\n  refPhotoUrl: refPhotoUrl,\n  isFirstCheckIn: !refPhotoUrl\n}}];"
+      },
+      "id": "50102251-ad61-496c-96c7-7fab497e60f5",
+      "name": "Build Vision Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.isFirstCheckIn ? \"{\\\"model\\\": \\\"gpt-4o-mini\\\", \\\"messages\\\": [{\\\"role\\\": \\\"user\\\", \\\"content\\\": \" + JSON.stringify([{ \"type\": \"text\", \"text\": \"Is there a clear, recognizable human face of a real person in this image? Reply ONLY with raw JSON: {\\\"valid\\\": true} or {\\\"valid\\\": false, \\\"reason\\\": \\\"No clear human face detected.\\\"}\" }, { \"type\": \"image_url\", \"image_url\": { \"url\": \"data:image/jpeg;base64,\" + $json.imageBase64 } }]) + \"}], \\\"max_tokens\\\": 100}\" : \"{\\\"model\\\": \\\"gpt-4o-mini\\\", \\\"messages\\\": [{\\\"role\\\": \\\"user\\\", \\\"content\\\": \" + JSON.stringify([{ \"type\": \"text\", \"text\": \"Do these two photos show the SAME person? Compare facial features carefully. Reply ONLY with raw JSON: {\\\"valid\\\": true} if same person, {\\\"valid\\\": false, \\\"reason\\\": \\\"Face does not match registered student identity.\\\"} if different. Only reply {\\\"valid\\\": true} if you are confident it is the SAME person. If the photo is blurry, dark, or too low-quality to compare reliably, reply {\\\"valid\\\": false, \\\"reason\\\": \\\"Photo too unclear to verify - please retake facing the camera in good lighting.\\\"}\" }, { \"type\": \"image_url\", \"image_url\": { \"url\": \"data:image/jpeg;base64,\" + $json.imageBase64 } }, { \"type\": \"image_url\", \"image_url\": { \"url\": $json.refPhotoUrl } }]) + \"}], \\\"max_tokens\\\": 100}\" }}",
+        "options": {}
+      },
+      "id": "f8818588-7c6a-4c54-bc27-1c842f3834d2",
+      "name": "AI Vision Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        768,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $(\"Webhook /attendance-check\").item.json.body.isSiteVisit }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "ad546716-c9ee-4d38-b200-0394713ebd73",
+      "name": "Check Site Visit",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2112,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const ALLOWED = new Set([\n  \"B.Eng. Chemical Engineering\",\n  \"B.Eng. Civil Engineering\",\n  \"B.Eng. Electrical & Electronics Engineering\",\n  \"B.Eng. Information and Communication Engineering\",\n  \"B.Eng. Mechanical Engineering\",\n  \"B.Eng. Mechatronics Engineering\",\n  \"B.Eng. Petroleum & Gas Engineering\",\n  \"B.Sc. Architecture\",\n  \"B.Sc. Building\",\n  \"B.Sc. Quantity Surveying\",\n  \"B.Sc. Urban and Regional Planning\",\n]);\n\nconst profileDoc = $('Fetch Student Profile').item.json;\nconst department = profileDoc.fields?.department?.stringValue || \"\";\nconst studentName = profileDoc.fields?.studentName?.stringValue || \"\";\nconst eligible = ALLOWED.has(department);\nreturn [{ json: { eligible, department, studentName } }];"
+      },
+      "id": "0eacb01a-eac8-4210-9837-d5112bb85b87",
+      "name": "Validate Site Visit Dept",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3232,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.granted }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "f0111f63-400e-47d8-a9ac-6af02ed3c445",
+      "name": "Check Site Visit Eligibility",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4032,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $(\"Webhook /attendance-check\").item.json.body.matricNo.toLowerCase() }}",
+              "rightValue": "={{ $(\"Validate Attendance Token\").item.json.body.email.split(\"@\")[0].toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "cea8898b-c5fc-4d9c-8fa8-4ad1cc56db9e",
+      "name": "Verify Identity Match",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        320,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"status\": \"failed\", \"message\": \"Identity mismatch\" }",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "8cccff12-2c77-44de-99a6-959858d5639d",
+      "name": "Respond Identity Mismatch",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        544,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $(\"Webhook /send-reference-letter\").item.json.body.matricNo.toLowerCase() }}",
+              "rightValue": "={{ $json.body.email.split(\"@\")[0].toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "79ba0ab3-2d29-45c8-8c30-f1e3449b40e0",
+      "name": "Verify Reference Identity",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        320,
+        1792
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"Forbidden\", \"message\": \"Identity mismatch\" }",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "ed6e4b3f-a1e7-47c4-9933-c80bad82f6cc",
+      "name": "Respond Reference Identity Mismatch",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        544,
+        1888
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const escapeHtml = s => (s ?? '').toString()\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst body = $('Webhook /send-reference-letter').item.json.body;\n\nreturn [{ json: {\n  studentName: escapeHtml(body.studentName),\n  companyName: escapeHtml(body.companyName),\n  companyAddress: escapeHtml(body.companyAddress),\n  matricNo: escapeHtml(body.matricNo),\n  department: escapeHtml(body.department)\n}}];"
+      },
+      "id": "e2d3812a-5888-4409-ab93-95e30a84074e",
+      "name": "Sanitize Reference Letter Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1216,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const escapeHtml = s => (s ?? '').toString()\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst data = $('Generate OTP').item.json;\n\nreturn [{ json: {\n  studentName: escapeHtml(data.studentName),\n  studentEmail: data.studentEmail,\n  generatedOtp: data.generatedOtp\n}}];"
+      },
+      "id": "31e21810-061e-4d6b-b937-24ebdb99437a",
+      "name": "Sanitize OTP Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        992,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const otpDoc = $('Handle Empty OTP').item.json;\nconst currentAttempts = otpDoc.attempts ?? 0;\nconst newAttempts = currentAttempts + 1;\nconst shouldBurn = newAttempts >= 5;\n\nreturn [{ json: {\n  _name: otpDoc._name,\n  attempts: newAttempts,\n  used: shouldBurn,\n  shouldBurn: shouldBurn\n}}];"
+      },
+      "id": "6c397c5e-03c0-410f-9a60-3a785fea00f7",
+      "name": "Increment Failed Attempts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        2432
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "upsert",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "otp_verifications",
+        "updateKey": "_name",
+        "columns": "={\n  \"attempts\": \"{{ $json.attempts }}\",\n  \"used\": {{ $json.used }}\n}"
+      },
+      "id": "949b1b60-192a-4982-b0df-95ddf761dd94",
+      "name": "Update OTP Attempts",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        768,
+        2432
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"students\" }],\n    \"where\": {\n      \"fieldFilter\": {\n        \"field\": { \"fieldPath\": \"matricNo\" },\n        \"op\": \"EQUAL\",\n        \"value\": { \"stringValue\": \"{{ $(\"Webhook /attendance-check\").item.json.body.matricNo }}\" }\n      }\n    },\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "54177342-b49e-475c-8c5f-22025c1282f2",
+      "name": "Fetch Student Profile",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        3008,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://oauth2.googleapis.com/tokeninfo?id_token={{ $json.headers.authorization.replace(\"Bearer \", \"\") }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "0d6f5f6c-0acd-4bb3-89d7-ff4f121c17fb",
+      "name": "Validate Vision Token",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -128,
+        48
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"error\": \"Unauthorized\", \"message\": \"Invalid or missing Nile University token\" }",
+        "options": {}
+      },
+      "id": "340e24a9-9760-43f5-a041-90950ccc8c4c",
+      "name": "Respond Vision Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        320,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": "200",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "2",
+              "leftValue": "={{ $json.body.email }}",
+              "rightValue": "@nileuniversity.edu.ng",
+              "operator": {
+                "type": "string",
+                "operation": "endsWith"
+              }
+            },
+            {
+              "id": "3",
+              "leftValue": "={{ $json.body.aud }}",
+              "rightValue": "YOUR_FIREBASE_PROJECT_ID",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "4",
+              "leftValue": "={{ $json.body.email.split(\"@\")[0].toLowerCase() }}",
+              "rightValue": "={{ $(\"Webhook /vision-check\").item.json.body.matricNo.toLowerCase() }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "9993fdab-89d5-4464-a05d-9972050d1ed2",
+      "name": "Check Vision Auth",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        96,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"status\": \"failed\", \"message\": \"No site-visit authorization for today. Ask your coordinator or HOD to grant a site visit, then try again.\" }",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "92e77ba2-1e5a-42df-b452-cd25fc2571de",
+      "name": "Respond Site Visit Ineligible",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4256,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "create",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "notifications",
+        "columns": "={\n  \"uid\": \"{{ $(\"Validate Reference Token\").item.json.body.sub }}\",\n  \"matricNo\": \"{{ $(\"Validate Reference Token\").item.json.body.email.split('@')[0] }}\",\n  \"title\": \"Reference Letter Sent\",\n  \"body\": \"Your SIWES reference letter has been emailed to your placement company.\",\n  \"type\": \"reference\",\n  \"read\": false,\n  \"createdAt\": \"{{ new Date().toISOString() }}\"\n}"
+      },
+      "id": "7151c99f-9620-4587-889f-2c6994494f64",
+      "name": "Save Reference Notification",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        1664,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"notifications\" }],\n    \"where\": {\n      \"fieldFilter\": {\n        \"field\": { \"fieldPath\": \"matricNo\" },\n        \"op\": \"EQUAL\",\n        \"value\": { \"stringValue\": \"{{ $('Validate Reference Token').item.json.body.email.split('@')[0] }}\" }\n      }\n    },\n    \"orderBy\": [{ \"field\": { \"fieldPath\": \"createdAt\" }, \"direction\": \"DESCENDING\" }],\n    \"limit\": 50\n  }\n}"
+      },
+      "id": "74e36a79-002f-45b9-ad43-cfe0f5bf6d77",
+      "name": "Count Today Reference Letters",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        544,
+        1696
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst wat = new Date(Date.now() + 3600000);\nconst todayStart = new Date(Date.UTC(wat.getUTCFullYear(), wat.getUTCMonth(), wat.getUTCDate()) - 3600000).toISOString();\nlet count = 0;\nfor (const it of items) {\n  const j = it.json || {};\n  const type = j.type ?? j.fields?.type?.stringValue ?? '';\n  const createdAt = j.createdAt ?? j.fields?.createdAt?.stringValue ?? '';\n  if (type === 'reference' && createdAt >= todayStart) count++;\n}\nreturn [{ json: { blocked: count >= 5, count } }];"
+      },
+      "id": "11ecf717-f817-4783-b815-8bcf4fd586b4",
+      "name": "Reference Rate Limit Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        1696
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.blocked }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "84de42e2-f205-4715-ac32-547f016e84c0",
+      "name": "Check Reference Rate Limit",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        992,
+        1696
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"success\": false, \"message\": \"Daily limit reached - you can send at most 5 reference letters per day. Please try again tomorrow.\" }",
+        "options": {
+          "responseCode": 429
+        }
+      },
+      "id": "29db846e-43e3-4800-a59c-463896d06b32",
+      "name": "Respond Reference Rate Limited",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1216,
+        1792
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"vision_passes\" }],\n    \"where\": {\n      \"fieldFilter\": {\n        \"field\": { \"fieldPath\": \"matricNo\" },\n        \"op\": \"EQUAL\",\n        \"value\": { \"stringValue\": \"{{ $('Validate Attendance Token').item.json.body.email.split('@')[0].toLowerCase() }}\" }\n      }\n    },\n    \"orderBy\": [{ \"field\": { \"fieldPath\": \"createdAt\" }, \"direction\": \"DESCENDING\" }],\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "ab031de7-f292-4a8e-be23-53a71e1f0555",
+      "name": "Fetch Vision Pass",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        544,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst doc = items.length ? (items[0].json || {}) : null;\nlet visionPassValid = false;\nlet _name = null;\nif (doc) {\n  const createdAt = doc.createdAt ?? doc.fields?.createdAt?.stringValue ?? '';\n  const used = (doc.used ?? doc.fields?.used?.booleanValue) === true;\n  _name = doc._name ?? doc.name ?? null;\n  const ageMs = createdAt ? (Date.now() - new Date(createdAt).getTime()) : Infinity;\n  visionPassValid = !!createdAt && !used && ageMs >= 0 && ageMs <= 180000;\n}\nreturn [{ json: { visionPassValid, _name } }];"
+      },
+      "id": "96343188-873b-49b1-aec8-4558132b1fc2",
+      "name": "Check Vision Pass",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        768,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.visionPassValid }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "6f7bc4d9-ca71-45ed-81c5-d5b3862dc08d",
+      "name": "Vision Pass Gate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        992,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "upsert",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "vision_passes",
+        "updateKey": "_name",
+        "columns": "={ \"used\": true }"
+      },
+      "id": "fdefba2f-fc09-4d73-a585-f9bab5cf6374",
+      "name": "Consume Vision Pass",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        1216,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"status\": \"failed\", \"message\": \"Face scan required. Please complete the face check, then mark attendance.\" }",
+        "options": {
+          "responseCode": 403
+        }
+      },
+      "id": "90137962-38e8-49ac-b13f-6956e549b093",
+      "name": "Respond Vision Required",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1216,
+        1088
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "create",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "collection": "vision_passes",
+        "columns": "={\n  \"matricNo\": \"{{ $('Validate Vision Token').item.json.body.email.split('@')[0].toLowerCase() }}\",\n  \"createdAt\": \"{{ new Date().toISOString() }}\",\n  \"used\": false\n}"
+      },
+      "id": "efc52200-04cd-4d12-a9d0-0074eccd63f0",
+      "name": "Write Vision Pass",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "operation": "query",
+        "projectId": "YOUR_FIREBASE_PROJECT_ID",
+        "query": "={\n  \"structuredQuery\": {\n    \"from\": [{ \"collectionId\": \"site_visits\" }],\n    \"where\": {\n      \"compositeFilter\": {\n        \"op\": \"AND\",\n        \"filters\": [\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"matricNo\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"{{ $('Validate Attendance Token').item.json.body.email.split('@')[0].toLowerCase() }}\" } } },\n          { \"fieldFilter\": { \"field\": { \"fieldPath\": \"date\" }, \"op\": \"EQUAL\", \"value\": { \"stringValue\": \"{{ (() => { const w = new Date(Date.now() + 3600000); return w.getUTCFullYear() + '-' + String(w.getUTCMonth()+1).padStart(2,'0') + '-' + String(w.getUTCDate()).padStart(2,'0'); })() }}\" } } }\n        ]\n      }\n    },\n    \"limit\": 1\n  }\n}"
+      },
+      "id": "75d84d58-0fdc-49b0-924b-a151d2f0625c",
+      "name": "Fetch Site Visit Grant",
+      "type": "n8n-nodes-base.googleFirebaseCloudFirestore",
+      "typeVersion": 1.1,
+      "position": [
+        3520,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nlet granted = false;\nfor (const it of items) {\n  const j = it.json || {};\n  const date = j.date ?? j.fields?.date?.stringValue ?? '';\n  if (date) { granted = true; break; }\n}\nreturn [{ json: { granted } }];"
+      },
+      "id": "69076ef7-2e8a-4067-b3df-94bff0b4d46e",
+      "name": "Check Site Visit Grant",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        832
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Check Fraud": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Site Visit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Prepare Save Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook /attendance-check": {
+      "main": [
+        [
+          {
+            "node": "Validate Attendance Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Full Attendance Record": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook /send-reference-letter": {
+      "main": [
+        [
+          {
+            "node": "Validate Reference Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook /send-otp": {
+      "main": [
+        [
+          {
+            "node": "Check Recent OTPs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate OTP": {
+      "main": [
+        [
+          {
+            "node": "Save OTP to Firestore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save OTP to Firestore": {
+      "main": [
+        [
+          {
+            "node": "Sanitize OTP Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook /vision-check": {
+      "main": [
+        [
+          {
+            "node": "Validate Vision Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook /verify-otp": {
+      "main": [
+        [
+          {
+            "node": "Query OTP from Firestore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query OTP from Firestore": {
+      "main": [
+        [
+          {
+            "node": "Handle Empty OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate OTP": {
+      "main": [
+        [
+          {
+            "node": "Mark OTP as Used",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Increment Failed Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark OTP as Used": {
+      "main": [
+        [
+          {
+            "node": "Respond OTP Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Vision Valid": {
+      "main": [
+        [
+          {
+            "node": "Write Vision Pass",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Vision Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Attendance Token": {
+      "main": [
+        [
+          {
+            "node": "Check Attendance Auth",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Attendance Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Attendance Auth": {
+      "main": [
+        [
+          {
+            "node": "Verify Identity Match",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Attendance Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Reference Token": {
+      "main": [
+        [
+          {
+            "node": "Check Reference Auth",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Reference Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reference Auth": {
+      "main": [
+        [
+          {
+            "node": "Verify Reference Identity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Reference Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Save Reference Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Haversine Zone Check": {
+      "main": [
+        [
+          {
+            "node": "Zone Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zone Router": {
+      "main": [
+        [
+          {
+            "node": "Prepare Save Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Distance Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit OTP": {
+      "main": [
+        [
+          {
+            "node": "Check OTP Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check OTP Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "Respond OTP Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Vision Response": {
+      "main": [
+        [
+          {
+            "node": "Check Vision Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Save Data": {
+      "main": [
+        [
+          {
+            "node": "Save Full Attendance Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Recent OTPs": {
+      "main": [
+        [
+          {
+            "node": "Rate Limit OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send OTP Email": {
+      "main": [
+        [
+          {
+            "node": "Respond OTP Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Empty OTP": {
+      "main": [
+        [
+          {
+            "node": "Validate OTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Student Placement": {
+      "main": [
+        [
+          {
+            "node": "Check Placement Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Placement Exists": {
+      "main": [
+        [
+          {
+            "node": "Haversine Zone Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond No Placement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate Today Check": {
+      "main": [
+        [
+          {
+            "node": "Check Already Checked In",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Already Checked In": {
+      "main": [
+        [
+          {
+            "node": "Respond Already Checked In",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check Fraud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Reference Photo": {
+      "main": [
+        [
+          {
+            "node": "Build Vision Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Vision Input": {
+      "main": [
+        [
+          {
+            "node": "AI Vision Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Vision Check": {
+      "main": [
+        [
+          {
+            "node": "Parse Vision Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Site Visit": {
+      "main": [
+        [
+          {
+            "node": "Fetch Student Profile",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Student Placement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Site Visit Dept": {
+      "main": [
+        [
+          {
+            "node": "Fetch Site Visit Grant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Site Visit Eligibility": {
+      "main": [
+        [
+          {
+            "node": "Prepare Save Data",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Site Visit Ineligible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Identity Match": {
+      "main": [
+        [
+          {
+            "node": "Fetch Vision Pass",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Identity Mismatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Reference Identity": {
+      "main": [
+        [
+          {
+            "node": "Count Today Reference Letters",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Reference Identity Mismatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Reference Letter Data": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize OTP Email Data": {
+      "main": [
+        [
+          {
+            "node": "Send OTP Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Failed Attempts": {
+      "main": [
+        [
+          {
+            "node": "Update OTP Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update OTP Attempts": {
+      "main": [
+        [
+          {
+            "node": "Respond OTP Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Student Profile": {
+      "main": [
+        [
+          {
+            "node": "Validate Site Visit Dept",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Vision Token": {
+      "main": [
+        [
+          {
+            "node": "Check Vision Auth",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Vision Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Vision Auth": {
+      "main": [
+        [
+          {
+            "node": "Fetch Reference Photo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Vision Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Reference Notification": {
+      "main": [
+        [
+          {
+            "node": "Respond Reference Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count Today Reference Letters": {
+      "main": [
+        [
+          {
+            "node": "Reference Rate Limit Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reference Rate Limit Check": {
+      "main": [
+        [
+          {
+            "node": "Check Reference Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Reference Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "Respond Reference Rate Limited",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sanitize Reference Letter Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Vision Pass": {
+      "main": [
+        [
+          {
+            "node": "Check Vision Pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Vision Pass": {
+      "main": [
+        [
+          {
+            "node": "Vision Pass Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vision Pass Gate": {
+      "main": [
+        [
+          {
+            "node": "Consume Vision Pass",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Vision Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consume Vision Pass": {
+      "main": [
+        [
+          {
+            "node": "Duplicate Today Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Vision Pass": {
+      "main": [
+        [
+          {
+            "node": "Respond Vision Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Site Visit Grant": {
+      "main": [
+        [
+          {
+            "node": "Check Site Visit Grant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Site Visit Grant": {
+      "main": [
+        [
+          {
+            "node": "Check Site Visit Eligibility",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "nodeGroups": [],
+  "tags": []
+}
